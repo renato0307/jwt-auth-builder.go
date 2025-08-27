@@ -1,6 +1,9 @@
 package tests
 
-import authb "github.com/synadia-io/jwt-auth-builder.go"
+import (
+	"github.com/nats-io/jwt/v2"
+	authb "github.com/synadia-io/jwt-auth-builder.go"
+)
 
 func (t *ProviderSuite) Test_ServiceRequiresName() {
 	auth, err := authb.NewAuth(t.Provider)
@@ -433,4 +436,40 @@ func (t *ProviderSuite) Test_StreamExportAdvertised() {
 	t.False(stream.IsAdvertised())
 	t.NoError(stream.SetAdvertised(true))
 	t.True(stream.IsAdvertised())
+}
+
+func (t *ProviderSuite) Test_ResponseType() {
+	auth, err := authb.NewAuth(t.Provider)
+	t.NoError(err)
+
+	a := t.MaybeCreate(auth, "O", "A")
+	service, err := a.Exports().Services().Add("q", "q.>")
+	t.NoError(err)
+
+	responseTypes := []string{
+		jwt.ResponseTypeSingleton,
+		jwt.ResponseTypeStream,
+		jwt.ResponseTypeChunked,
+	}
+
+	for _, responseType := range responseTypes {
+		t.NoError(service.SetResponseType(responseType))
+		t.NoError(auth.Commit())
+		t.NoError(auth.Reload())
+
+		a = t.GetAccount(auth, "O", "A")
+		service, err = a.Exports().Services().Get("q.>")
+		t.NoError(err)
+		t.Equal(responseType, service.ResponseType())
+	}
+
+	InvalidResponseTypes := "invalid"
+	t.Error(service.SetResponseType(InvalidResponseTypes))
+
+	t.NoError(auth.Commit())
+	t.NoError(auth.Reload())
+	a = t.GetAccount(auth, "O", "A")
+	service, err = a.Exports().Services().Get("q.>")
+	t.NoError(err)
+	t.Equal(responseTypes[len(responseTypes)-1], service.ResponseType())
 }
